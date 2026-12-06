@@ -2,18 +2,41 @@
 
 from __future__ import annotations
 
+import functools
 from pathlib import Path
-from typing import Any
+from typing import Any, Awaitable, Callable, TypeVar
 
 try:  # mcp >= 2.0 (FastMCP renomeado para MCPServer)
     from mcp.server.mcpserver import MCPServer as _MCPServer
+    from mcp.server.mcpserver.exceptions import ToolError as _ToolError
 except ImportError:  # mcp 1.x — API FastMCP clássica
     from mcp.server.fastmcp import FastMCP as _MCPServer
+    from mcp.server.fastmcp.exceptions import ToolError as _ToolError
 
 from . import client, config, gitutil
 from .archive import zip_directory
 from .errors import AuditoriaError, ApiError, EmptyDiffError, ScanTimeoutError
 from .format import build_payload
+
+_T = TypeVar("_T")
+
+
+def _actionable(fn: Callable[..., Awaitable[_T]]) -> Callable[..., Awaitable[_T]]:
+    """Converte :class:`AuditoriaError` em ``ToolError`` para o harness.
+
+    No mcp 2.x qualquer exceção que não seja ``ToolError`` é tratada como *crash*:
+    o cliente recebe apenas ``Error executing tool <nome>`` e a mensagem acionável
+    é descartada. Convertendo-a em ``ToolError``, o texto chega ao modelo.
+    """
+
+    @functools.wraps(fn)
+    async def wrapper(*args: Any, **kwargs: Any) -> _T:
+        try:
+            return await fn(*args, **kwargs)
+        except AuditoriaError as exc:
+            raise _ToolError(str(exc)) from exc
+
+    return wrapper
 
 INSTRUCTIONS = """
 Servidor de auditoria estática de código conectado ao auditorIA-api (agentes de IA).
@@ -80,6 +103,7 @@ async def _await_and_fetch(cfg: config.Config, scan_id: str) -> dict[str, Any]:
 
 
 @mcp.tool()
+@_actionable
 async def analyze_local_changes(
     repo_path: str | None = None, include_untracked: bool = False
 ) -> dict[str, Any]:
@@ -115,6 +139,7 @@ async def analyze_local_changes(
 
 
 @mcp.tool()
+@_actionable
 async def analyze_directory(
     directory: str, repo: str | None = None, branch: str | None = None
 ) -> dict[str, Any]:
@@ -149,6 +174,7 @@ async def analyze_directory(
 
 
 @mcp.tool()
+@_actionable
 async def get_scan_report(scan_id: str) -> dict[str, Any]:
     """Consulta o resultado e o link do relatório HTML de um `scan_id` específico.
 
@@ -204,6 +230,7 @@ def _config_payload(data: dict[str, Any], *, message: str | None = None) -> dict
 
 
 @mcp.tool()
+@_actionable
 async def get_project_config() -> dict[str, Any]:
     """Consulta o comportamento ATUAL da análise (configuração em runtime).
 
@@ -219,6 +246,7 @@ async def get_project_config() -> dict[str, Any]:
 
 
 @mcp.tool()
+@_actionable
 async def update_project_config(config: dict[str, Any]) -> dict[str, Any]:
     """Ajusta o comportamento da análise (merge parcial sobre a configuração atual).
 
@@ -240,6 +268,7 @@ async def update_project_config(config: dict[str, Any]) -> dict[str, Any]:
 
 
 @mcp.tool()
+@_actionable
 async def reset_project_config() -> dict[str, Any]:
     """Restaura a configuração PADRÃO de fábrica (remove o override).
 

@@ -13,7 +13,7 @@
         ],
         "environment": {
           "CODE_ANALYST_API_URL": "http://localhost:8000",
-          "CODE_ANALYST_API_TOKEN": "{env:CODE_ANALYST_API_TOKEN}",
+          "CODE_ANALYST_API_TOKEN": "{file:.secrets/auditoria-token}",
           "AUDITORIA_POLL_TIMEOUT": "300"
         }
       }
