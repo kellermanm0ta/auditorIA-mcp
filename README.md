@@ -4,7 +4,7 @@
 (OpenCode, Claude Code, Cursor), permitindo auditar o código **localmente, antes de abrir um PR**.
 
 - **Transporte:** `stdio` (model context protocol)
-- **Stack:** Python 3.11+ · `mcp` (FastMCP) · `httpx`
+- **Stack:** Python 3.11+ · `mcp` 2.x (`MCPServer`; fallback para `FastMCP` 1.x) · `httpx`
 - **Consome:** `POST /api/v1/scans`, `GET /api/v1/scans/{id}/findings`, `GET /api/v1/scans/{id}` e `GET/PUT/DELETE /api/v1/config`
 
 ## Tools expostas
@@ -48,6 +48,9 @@ próximos scans e pode ser desfeita com `reset_project_config()`.
 | `AUDITORIA_REPO_PATH` | | cwd | Repositório padrão para `analyze_local_changes` |
 | `AUDITORIA_INSECURE` | | `false` | `true` desabilita a verificação de TLS |
 
+> No `opencode.json`, o token costuma ser fornecido via `{file:...}` (ver seção abaixo);
+> `{env:...}` só funciona se a variável estiver no ambiente do **serviço** do OpenCode.
+
 ## Registrar no OpenCode
 
 O OpenCode V2 declara servidores em `mcp.servers`. Copie para o `opencode.json` do projeto que
@@ -69,7 +72,8 @@ você quer auditar (ou para o global `~/.config/opencode/opencode.json`):
         ],
         "environment": {
           "CODE_ANALYST_API_URL": "http://localhost:8000",
-          "CODE_ANALYST_API_TOKEN": "{env:CODE_ANALYST_API_TOKEN}"
+          "CODE_ANALYST_API_TOKEN": "{file:.secrets/auditoria-token}",
+          "AUDITORIA_POLL_TIMEOUT": "300"
         }
       }
     }
@@ -78,8 +82,21 @@ você quer auditar (ou para o global `~/.config/opencode/opencode.json`):
 ```
 
 > Use `--project` (não `--directory`): assim o processo do MCP roda com o **cwd do projeto
-> auditado**, e o `git diff` do `analyze_local_changes` funciona. Defina o token no seu ambiente
-> (`export CODE_ANALYST_API_TOKEN=...`); o OpenCode substitui `{env:...}`.
+> auditado**, e o `git diff` do `analyze_local_changes` funciona.
+>
+> **Token:** prefira `{file:...}` a `{env:...}`. O `{env:CODE_ANALYST_API_TOKEN}` é resolvido
+> pelo **serviço em segundo plano** do OpenCode (`opencode serve --service`), que pode não
+> herdar variáveis exportadas apenas no seu shell — nesse caso a substituição vira string
+> vazia e o MCP falha com "variáveis de ambiente ausentes". Com `{file:...}` o valor vem do
+> arquivo, de forma determinística. Crie o arquivo com permissões restritas e mantenha-o
+> fora do git:
+>
+> ```bash
+> mkdir -p .secrets && chmod 700 .secrets
+> printf '%s' "$CODE_ANALYST_API_TOKEN" > .secrets/auditoria-token
+> chmod 600 .secrets/auditoria-token
+> # .secrets/ já está no .gitignore
+> ```
 
 Alternativa (servidor instalado como ferramenta):
 
@@ -106,6 +123,11 @@ uv run auditoria-mcp      # sobe o servidor stdio (Ctrl+C encerra)
 
 Todas as falhas viram mensagens acionáveis devolvidas ao agente:
 
+Para que a mensagem chegue ao modelo, as exceções internas (`AuditoriaError`) são convertidas
+em `ToolError` (decorador `_actionable`). No `mcp` 2.x, exceções que **não** sejam `ToolError`
+são tratadas como *crash*: o cliente recebe apenas `Error executing tool <nome>` e o texto
+acionável é descartado.
+
 - Variáveis de ambiente ausentes → como preencher o bloco `environment`.
 - Diretório que não é repositório Git → como apontar `repo_path`.
 - Working tree limpa → sugere `include_untracked=True`.
@@ -117,3 +139,6 @@ Todas as falhas viram mensagens acionáveis devolvidas ao agente:
 
 Os valores de segredos chegam **já mascarados** pelo auditorIA-api (ex.: `sk-proj-****678`);
 o MCP Server nunca recebe nem registra o valor cru.
+
+O token de acesso à API fica em `.secrets/auditoria-token` (fora do versionamento, `chmod 600`)
+e é lido via `{file:...}` no `opencode.json` — nunca é embutido no repositório.
