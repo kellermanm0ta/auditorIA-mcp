@@ -1,0 +1,22 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "auditoria": {
+        "type": "local",
+        "command": [
+          "uv",
+          "run",
+          "--project",
+          "/home/kellerman/Projetos/Agentes Inteligentes/PA/auditorIA-mcp",
+          "auditoria-mcp"
+        ],
+        "environment": {
+          "CODE_ANALYST_API_URL": "http://localhost:8000",
+          "CODE_ANALYST_API_TOKEN": "{env:CODE_ANALYST_API_TOKEN}",
+          "AUDITORIA_POLL_TIMEOUT": "300"
+        }
+      }
+    }
+  }
+}
