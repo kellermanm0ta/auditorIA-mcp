@@ -5,7 +5,7 @@
 
 - **Transporte:** `stdio` (model context protocol)
 - **Stack:** Python 3.11+ · `mcp` (FastMCP) · `httpx`
-- **Consome:** `POST /api/v1/scans`, `GET /api/v1/scans/{id}/findings` e `GET /api/v1/scans/{id}`
+- **Consome:** `POST /api/v1/scans`, `GET /api/v1/scans/{id}/findings`, `GET /api/v1/scans/{id}` e `GET/PUT/DELETE /api/v1/config`
 
 ## Tools expostas
 
@@ -14,10 +14,27 @@
 | `analyze_local_changes` | Roda `git diff HEAD` (staged + unstaged) no projeto, envia o diff, aguarda e retorna os achados + `report_url`. Params: `repo_path?`, `include_untracked?` (padrão `false`). |
 | `analyze_directory` | Compacta um diretório (`.zip`, ignorando `.git`, `node_modules`, `venv`, lockfiles e binários), envia e retorna o diagnóstico completo. Params: `directory`, `repo?`, `branch?`. |
 | `get_scan_report` | Consulta status, resumo, Quality Gate, achados e `report_url` de um `scan_id` (sem reanalisar). |
+| `get_project_config` | Retorna o comportamento atual da análise: agentes habilitados, Quality Gate, config efetiva e defaults. |
+| `update_project_config` | Ajusta o comportamento (merge parcial) para os próximos scans — ex.: `{"agents": {"convention": {"enabled": false}}}`. |
+| `reset_project_config` | Restaura a configuração padrão de fábrica (remove o override). |
 
 As descrições das tools instruem o modelo a **listar os achados agrupados por severidade**
 (critical → info), começar pelos **segredos**, e **oferecer a correção automática** dos arquivos
 locais usando o `suggestion` de cada achado.
+
+### Configuração em runtime
+
+As tools `*_project_config` conversam com `/api/v1/config` do auditorIA-api:
+
+| Tool | Endpoint |
+|---|---|
+| `get_project_config` | `GET /api/v1/config` |
+| `update_project_config` | `PUT /api/v1/config` |
+| `reset_project_config` | `DELETE /api/v1/config` |
+
+Exemplo de uso pelo agente: desabilitar o agente de convenção para focar só em segredos —
+`update_project_config({"agents": {"convention": {"enabled": false}}})`. A mudança vale para os
+próximos scans e pode ser desfeita com `reset_project_config()`.
 
 ## Configuração via variáveis de ambiente
 

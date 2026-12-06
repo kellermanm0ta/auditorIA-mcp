@@ -53,6 +53,9 @@ class Config:
     def report_url(self, scan_id: str) -> str:
         return f"{self.api_url}/reports/{scan_id}"
 
+    def config_url(self) -> str:
+        return f"{self.api_url}/api/v1/config"
+
 
 def load_config() -> Config:
     """Lê a configuração do ambiente.

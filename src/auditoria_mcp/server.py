@@ -27,6 +27,9 @@ Fluxo recomendado ao usar as ferramentas:
 4. Ofereça-se para aplicar a correção automática nos arquivos locais, usando o campo
    `suggestion` de cada achado. Só edite arquivos após o usuário confirmar.
 5. Sempre informe o `report_url` para o dashboard HTML completo.
+6. Para ajustar o comportamento da análise (ex.: desabilitar um agente específico ou
+   relaxar o Quality Gate), use `get_project_config` / `update_project_config` /
+   `reset_project_config`. A configuração passa a valer nos próximos scans.
 """.strip()
 
 mcp = _MCPServer("auditoria", instructions=INSTRUCTIONS)
@@ -173,6 +176,78 @@ async def get_scan_report(scan_id: str) -> dict[str, Any]:
         return payload
 
     return await _fetch_payload(cfg, scan_id, status)
+
+
+def _config_payload(data: dict[str, Any], *, message: str | None = None) -> dict[str, Any]:
+    """Empacota a resposta de configuração em um payload legível pelo agente."""
+    config = data.get("config") or {}
+    agents = config.get("agents") or {}
+    states = {
+        name: bool((toggle or {}).get("enabled", True))
+        for name, toggle in agents.items()
+    }
+    disabled = [name for name, enabled in states.items() if not enabled]
+
+    parts: list[str] = []
+    parts.append("Configuração personalizada ativa." if data.get("is_overridden") else "Usando a configuração padrão (fábrica).")
+    if disabled:
+        parts.append("Agentes desabilitados (bypass): " + ", ".join(disabled) + ".")
+
+    return {
+        "config": config,
+        "defaults": data.get("defaults") or {},
+        "is_overridden": bool(data.get("is_overridden")),
+        "agents_enabled": states,
+        "updated_at": data.get("updated_at"),
+        "message": message or " ".join(parts),
+    }
+
+
+@mcp.tool()
+async def get_project_config() -> dict[str, Any]:
+    """Consulta o comportamento ATUAL da análise (configuração em runtime).
+
+    Retorna quais agentes estão habilitados (`agents_enabled`), os parâmetros do
+    Quality Gate, a configuração efetiva (`config`), os padrões de fábrica
+    (`defaults`) e se há um override ativo (`is_overridden`).
+
+    Use antes de analisar para saber se algum agente está desabilitado (bypass).
+    """
+    cfg = _cfg()
+    data = await client.get_config(cfg)
+    return _config_payload(data)
+
+
+@mcp.tool()
+async def update_project_config(config: dict[str, Any]) -> dict[str, Any]:
+    """Ajusta o comportamento da análise (merge parcial sobre a configuração atual).
+
+    Exemplos:
+        {"agents": {"convention": {"enabled": false}}}      # desabilita (bypass) o agente de convenção
+        {"agents": {"secrets": {"enabled": false}}}         # ignora a checagem de segredos
+        {"quality_gate": {"fail_on_critical": false}}       # relaxa o Quality Gate
+        {"report": {"llm_summary": true}}                   # resumo executivo via LLM
+
+    A configuração passa a valer nos PRÓXIMOS scans. Para reverter, use
+    `reset_project_config`.
+
+    Args:
+        config: Objeto parcial de configuração (mesmo formato de AppConfig).
+    """
+    cfg = _cfg()
+    data = await client.update_config(cfg, config)
+    return _config_payload(data, message="Configuração atualizada. Vale para os próximos scans.")
+
+
+@mcp.tool()
+async def reset_project_config() -> dict[str, Any]:
+    """Restaura a configuração PADRÃO de fábrica (remove o override).
+
+    Use para desfazer ajustes anteriores feitos com `update_project_config`.
+    """
+    cfg = _cfg()
+    data = await client.reset_config(cfg)
+    return _config_payload(data, message="Configuração restaurada para o padrão de fábrica.")
 
 
 def main() -> None:

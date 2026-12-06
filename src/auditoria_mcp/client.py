@@ -105,6 +105,30 @@ async def get_findings(cfg: Config, scan_id: str) -> dict[str, Any]:
     return response.json()
 
 
+async def get_config(cfg: Config) -> dict[str, Any]:
+    """Consulta a configuração em runtime da API (`GET /api/v1/config`)."""
+    response = await _send(cfg, "GET", cfg.config_url())
+    if response.status_code != 200:
+        raise _build_error(response)
+    return response.json()
+
+
+async def update_config(cfg: Config, patch: dict[str, Any]) -> dict[str, Any]:
+    """Aplica um patch parcial na configuração (`PUT /api/v1/config`)."""
+    response = await _send(cfg, "PUT", cfg.config_url(), json=patch)
+    if response.status_code != 200:
+        raise _build_error(response)
+    return response.json()
+
+
+async def reset_config(cfg: Config) -> dict[str, Any]:
+    """Restaura a configuração padrão (`DELETE /api/v1/config`)."""
+    response = await _send(cfg, "DELETE", cfg.config_url())
+    if response.status_code != 200:
+        raise _build_error(response)
+    return response.json()
+
+
 async def wait_for_scan(cfg: Config, scan_id: str) -> dict[str, Any]:
     """Faz polling até o scan atingir um estado terminal ou estourar o timeout."""
     loop = asyncio.get_running_loop()

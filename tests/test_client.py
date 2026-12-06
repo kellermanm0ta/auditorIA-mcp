@@ -73,3 +73,47 @@ async def test_api_error_includes_hint(cfg: Config) -> None:
         await client.create_scan_diff(cfg, "d", {})
     assert "503" in str(exc.value)
     assert "sem LLM" in str(exc.value)
+
+
+@respx.mock
+async def test_get_config(cfg: Config) -> None:
+    respx.get("http://api.test/api/v1/config").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "config": {"agents": {"secrets": {"enabled": False}}},
+                "defaults": {"agents": {"secrets": {"enabled": True}}},
+                "is_overridden": True,
+            },
+        )
+    )
+    data = await client.get_config(cfg)
+    assert data["is_overridden"] is True
+
+
+@respx.mock
+async def test_update_config_sends_patch(cfg: Config) -> None:
+    route = respx.put("http://api.test/api/v1/config").mock(
+        return_value=httpx.Response(200, json={"config": {}, "is_overridden": True})
+    )
+    data = await client.update_config(cfg, {"agents": {"convention": {"enabled": False}}})
+    assert route.called
+    assert data["is_overridden"] is True
+
+
+@respx.mock
+async def test_reset_config(cfg: Config) -> None:
+    respx.delete("http://api.test/api/v1/config").mock(
+        return_value=httpx.Response(200, json={"config": {}, "is_overridden": False})
+    )
+    data = await client.reset_config(cfg)
+    assert data["is_overridden"] is False
+
+
+@respx.mock
+async def test_config_error_raises(cfg: Config) -> None:
+    respx.get("http://api.test/api/v1/config").mock(
+        return_value=httpx.Response(503, json={"detail": "sem LLM"})
+    )
+    with pytest.raises(ApiError):
+        await client.get_config(cfg)
