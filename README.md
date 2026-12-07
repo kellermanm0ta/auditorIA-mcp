@@ -53,8 +53,10 @@ próximos scans e pode ser desfeita com `reset_project_config()`.
 
 ## Registrar no OpenCode
 
-O OpenCode V2 declara servidores em `mcp.servers`. Copie para o `opencode.json` do projeto que
-você quer auditar (ou para o global `~/.config/opencode/opencode.json`):
+O OpenCode V2 declara servidores em `mcp.servers`. Copie o
+[`opencode.example.json`](opencode.example.json) para o `opencode.json` do projeto que você quer
+auditar (ou para o global `~/.config/opencode/opencode.json`) e ajuste o caminho do servidor.
+O `opencode.json` real é local e está no `.gitignore`:
 
 ```jsonc
 {
@@ -67,7 +69,7 @@ você quer auditar (ou para o global `~/.config/opencode/opencode.json`):
           "uv",
           "run",
           "--project",
-          "/home/kellerman/Projetos/Agentes Inteligentes/PA/auditorIA-mcp",
+          "<CAMINHO_DO_AUDITORIA_MCP>",
           "auditoria-mcp"
         ],
         "environment": {

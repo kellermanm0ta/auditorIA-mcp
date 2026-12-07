@@ -8,7 +8,7 @@
           "uv",
           "run",
           "--project",
-          "/home/kellerman/Projetos/Agentes Inteligentes/PA/auditorIA-mcp",
+          "<CAMINHO_DO_AUDITORIA_MCP>",
           "auditoria-mcp"
         ],
         "environment": {
